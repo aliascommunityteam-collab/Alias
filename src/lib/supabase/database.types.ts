@@ -143,6 +143,32 @@ export type Database = {
             referencedColumns: ["id"];
           }
         ]
+            >;
+      saved_posts: Table<
+        {
+          created_at: string;
+          post_id: string;
+          user_id: string;
+        },
+        {
+          created_at?: string;
+          post_id: string;
+          user_id?: string;
+        },
+        {
+          created_at?: string;
+          post_id?: string;
+          user_id?: string;
+        },
+        [
+          {
+            foreignKeyName: "saved_posts_post_id_fkey";
+            columns: ["post_id"];
+            isOneToOne: false;
+            referencedRelation: "posts";
+            referencedColumns: ["id"];
+          }
+        ]
       >;
       reports: Table<
         {
