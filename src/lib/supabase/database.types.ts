@@ -261,6 +261,8 @@ export type Database = {
       moderate_post: { Args: { p_post_id: string; p_action: string }; Returns: boolean };
       moderate_comment: { Args: { p_comment_id: string; p_action: string }; Returns: boolean };
       moderate_reported_author: { Args: { p_report_id: string; p_days: number }; Returns: boolean };
+      alias_admin_get_dashboard: { Args: Record<PropertyKey, never>; Returns: Json };
+      alias_admin_manage_account: { Args: { p_user_id: string; p_action: string; p_days?: number; p_reason?: string | null }; Returns: boolean };
       update_alias_report_status: {
         Args: { p_report_id: string; p_status: string };
         Returns: boolean;
