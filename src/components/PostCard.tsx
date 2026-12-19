@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element */
 
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import type { PostReaction, ReportReason } from "@/lib/supabase/database.types";
@@ -16,6 +16,19 @@ type Post = {
   author_nickname: string | null;
   gif_id: string | null;
 };
+export type PollOptionResult = {
+  post_id: string;
+  option_index: number;
+  option_text: string;
+  vote_count: number;
+  my_vote: boolean;
+};
+
+export type PollData = {
+  options: string[];
+  results: PollOptionResult[];
+};
+
 
 type Comment = {
   id: string;
@@ -61,6 +74,7 @@ export default function PostCard({
   initialSaved = false,
   onUnsave,
   gif,
+  poll = null,
 }: {
   post: Post;
   initialLikeCount: number;
@@ -70,6 +84,7 @@ export default function PostCard({
   initialSaved?: boolean;
   onUnsave?: (postId: string) => void;
   gif: GiphyMedia | null;
+  poll?: PollData | null;
 }) {
   const router = useRouter();
 
@@ -78,6 +93,19 @@ export default function PostCard({
   const [commentCount, setCommentCount] = useState(initialCommentCount);
   const [reaction, setReaction] = useState<PostReaction | null>(initialReaction);
   const [saved, setSaved] = useState(initialSaved);
+  const [pollResults, setPollResults] = useState<PollOptionResult[]>(
+    poll?.results ?? []
+  );
+  const [selectedPollOption, setSelectedPollOption] = useState<number | null>(
+    () => poll?.results.find((item) => item.my_vote)?.option_index ?? null
+  );
+
+  useEffect(() => {
+    setPollResults(poll?.results ?? []);
+    setSelectedPollOption(
+      poll?.results.find((item) => item.my_vote)?.option_index ?? null
+    );
+  }, [poll]);
 
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [comments, setComments] = useState<Comment[]>([]);
@@ -113,6 +141,21 @@ export default function PostCard({
     setCommentCount(Number(stats?.comment_count ?? 0));
   }, [post.id]);
 
+  const refreshPollResults = useCallback(async () => {
+    const supabase = createClient();
+    const { data, error: pollError } = await supabase.rpc(
+      "get_post_poll_results",
+      { p_post_ids: [post.id] }
+    );
+
+    if (pollError) throw pollError;
+
+    const results = data ?? [];
+    setPollResults(results);
+    setSelectedPollOption(
+      results.find((item) => item.my_vote)?.option_index ?? null
+    );
+  }, [post.id]);
   async function getOnboardedUser() {
     const supabase = createClient();
     const { data: authData, error: authError } = await supabase.auth.getUser();
@@ -224,6 +267,69 @@ export default function PostCard({
     }
   }
 
+  async function voteOnPoll(optionIndex: number) {
+    if (!poll || busy || selectedPollOption !== null) return;
+
+    setBusy(true);
+    setError("");
+    setNotice("");
+
+    try {
+      const context = await getOnboardedUser();
+      if (!context) return;
+
+      const { error: voteError } = await context.supabase
+        .from("post_poll_votes")
+        .insert({
+          poll_id: post.id,
+          option_index: optionIndex,
+        });
+
+      if (voteError) {
+        if (voteError.code === "23505") {
+          try {
+            await refreshPollResults();
+          } catch {
+            // The database remains authoritative if the refresh is unavailable.
+          }
+          setError("You've already voted in this poll.");
+          return;
+        }
+        throw voteError;
+      }
+
+      setSelectedPollOption(optionIndex);
+      setPollResults((current) =>
+        poll.options.map((option, index) => {
+          const previous = current.find((item) => item.option_index === index);
+          return {
+            post_id: post.id,
+            option_index: index,
+            option_text: previous?.option_text ?? option,
+            vote_count:
+              Number(previous?.vote_count ?? 0) + (index === optionIndex ? 1 : 0),
+            my_vote: index === optionIndex,
+          };
+        })
+      );
+
+      try {
+        await refreshPollResults();
+      } catch {
+        // Keep the optimistic result visible; the next refresh can reconcile it.
+      }
+
+      setNotice("Your vote has been recorded.");
+    } catch (caughtError) {
+      setError(
+        caughtError instanceof Error
+          ? caughtError.message
+          : "We couldn't submit your vote. Please try again."
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   async function loadComments() {
     setCommentsLoading(true);
     setError("");
@@ -395,6 +501,83 @@ export default function PostCard({
         <p className="whitespace-pre-wrap break-words text-[15px] leading-7 text-[#4B5C74] sm:text-sm">
           {post.content}
         </p>
+      )}
+      {poll && (
+        <section className="mt-5 rounded-xl border border-[#DCE5F0] bg-[#FAFBFD] p-4 sm:p-5">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#6684B2]">
+              Community poll
+            </p>
+            <span className="text-xs font-semibold text-[#8492A5]">
+              {selectedPollOption !== null
+                ? `${pollResults.reduce((sum, item) => sum + item.vote_count, 0)} votes`
+                : "Choose one"}
+            </span>
+          </div>
+
+          <div className="space-y-2">
+            {poll.options.map((option, index) => {
+              const result = pollResults.find(
+                (item) => item.option_index === index
+              );
+              const voteCount = Number(result?.vote_count ?? 0);
+              const totalVotes = pollResults.reduce(
+                (sum, item) => sum + Number(item.vote_count ?? 0),
+                0
+              );
+              const percentage =
+                totalVotes > 0 ? Math.round((voteCount / totalVotes) * 100) : 0;
+              const isSelected =
+                selectedPollOption === index || Boolean(result?.my_vote);
+
+              if (selectedPollOption === null) {
+                return (
+                  <button
+                    key={index}
+                    type="button"
+                    onClick={() => void voteOnPoll(index)}
+                    disabled={busy}
+                    className="flex min-h-12 w-full items-center rounded-lg border border-[#DCE5F0] bg-white px-4 py-3 text-left text-sm font-semibold text-[#4B5C74] transition hover:border-[#3B5998] hover:bg-[#F3F6FA] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <span className="mr-3 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 border-[#B8C7DC]" />
+                    {option}
+                  </button>
+                );
+              }
+
+              return (
+                <div
+                  key={index}
+                  className="relative overflow-hidden rounded-lg border border-[#DCE5F0] bg-white"
+                >
+                  <div
+                    className="absolute inset-y-0 left-0 bg-[#E7EEF9] transition-all duration-500"
+                    style={{ width: `${percentage}%` }}
+                  />
+                  <div className="relative flex min-h-12 items-center justify-between gap-3 px-3 py-3">
+                    <span className="min-w-0 break-words text-sm font-semibold text-[#34445D]">
+                      {option}
+                      {isSelected && (
+                        <span className="ml-2 text-xs font-bold text-[#3B5998]">
+                          Your vote
+                        </span>
+                      )}
+                    </span>
+                    <span className="shrink-0 text-xs font-bold text-[#52647D]">
+                      {percentage}% Â· {voteCount}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <p className="mt-3 text-xs text-[#8492A5]">
+            {selectedPollOption !== null
+              ? "Your vote has been recorded. You can only vote once."
+              : "Select an option to vote. Results appear after voting."}
+          </p>
+        </section>
       )}
 
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#EDF0F4] pt-3 sm:mt-5 sm:gap-x-5 sm:gap-y-2 sm:pt-4">

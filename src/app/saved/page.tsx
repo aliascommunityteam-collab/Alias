@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import PostCard from "@/components/PostCard";
+import PostCard, { type PollData, type PollOptionResult } from "@/components/PostCard";
 import type {
   PostCategory,
   PostReaction,
@@ -36,7 +36,8 @@ export default function SavedPage() {
     Record<string, PostReaction | null>
   >({});
 
-  const [gifMedia, setGifMedia] = useState<Record<string, GiphyMedia>>({});
+  const [gifMedia, setGifMedia] = useState<Record<string, GiphyMedia>>({});  const [pollsByPostId, setPollsByPostId] = useState<Record<string, PollData>>({});
+
 
   useEffect(() => {
     let active = true;
@@ -107,6 +108,7 @@ export default function SavedPage() {
           setPostStats({});
           setReactionsByPostId({});
           setGifMedia({});
+          setPollsByPostId({});
           return;
         }
 
@@ -142,13 +144,14 @@ export default function SavedPage() {
           setPostStats({});
           setReactionsByPostId({});
           setGifMedia({});
+          setPollsByPostId({});
           return;
         }
 
         const visiblePostIds = orderedPosts.map((post) => post.id);
 
         // Load reaction/comment counts and the user's own reactions.
-        const [statsResult, reactionsResult] = await Promise.all([
+        const [statsResult, reactionsResult, pollsResult] = await Promise.all([
           supabase.rpc("get_post_reaction_stats", {
             p_post_ids: visiblePostIds,
           }),
@@ -158,6 +161,11 @@ export default function SavedPage() {
             .select("post_id, reaction")
             .in("post_id", visiblePostIds)
             .eq("author_id", authData.user.id),
+
+          supabase
+            .from("post_polls")
+            .select("post_id, options")
+            .in("post_id", visiblePostIds),
         ]);
 
         if (!active) return;
@@ -192,6 +200,36 @@ export default function SavedPage() {
         }
 
         setReactionsByPostId(nextReactions);
+        const pollPostIds = (pollsResult.data ?? []).map((item) => item.post_id);
+        let pollResults: PollOptionResult[] = [];
+
+        if (pollsResult.error) {
+          console.warn("Could not load saved polls:", pollsResult.error.message);
+        } else if (pollPostIds.length > 0) {
+          const { data: results, error: resultsError } = await supabase.rpc(
+            "get_post_poll_results",
+            { p_post_ids: pollPostIds }
+          );
+
+          if (!active) return;
+
+          if (resultsError) {
+            console.warn("Could not load saved poll results:", resultsError.message);
+          } else {
+            pollResults = results ?? [];
+          }
+        }
+
+        const nextPolls: Record<string, PollData> = {};
+        for (const item of pollsResult.data ?? []) {
+          nextPolls[item.post_id] = {
+            options: item.options,
+            results: pollResults.filter(
+              (result) => result.post_id === item.post_id
+            ),
+          };
+        }
+        setPollsByPostId(nextPolls);
 
         // Load GIFs separately so a GIF service issue doesn't hide the posts.
         const gifIds = orderedPosts
@@ -358,6 +396,7 @@ export default function SavedPage() {
                   initialSaved={true}
                   onUnsave={removeSavedPost}
                   gif={post.gif_id ? gifMedia[post.gif_id] ?? null : null}
+                  poll={pollsByPostId[post.id] ?? null}
                 />
               ))}
           </div>

@@ -1,3 +1,4 @@
+
 export type Json =
   | string
   | number
@@ -15,6 +16,7 @@ export type PostCategory =
 export type PostStatus = "published" | "hidden" | "removed";
 export type PostReaction = "like" | "dislike";
 export type ProfileGender = "girl" | "boy";
+
 export type ReportReason =
   | "bullying_harassment"
   | "personal_information"
@@ -22,9 +24,14 @@ export type ReportReason =
   | "inappropriate_content"
   | "spam"
   | "other";
-export type ReportStatus = "open" | "reviewing" | "resolved" | "dismissed";
 
- type Relationship = {
+export type ReportStatus =
+  | "open"
+  | "reviewing"
+  | "resolved"
+  | "dismissed";
+
+type Relationship = {
   foreignKeyName: string;
   columns: string[];
   isOneToOne: boolean;
@@ -32,7 +39,12 @@ export type ReportStatus = "open" | "reviewing" | "resolved" | "dismissed";
   referencedColumns: string[];
 };
 
-type Table<Row, Insert, Update, Relations extends Relationship[] = []> = {
+type Table<
+  Row,
+  Insert,
+  Update,
+  Relations extends Relationship[] = []
+> = {
   Row: Row;
   Insert: Insert;
   Update: Update;
@@ -77,6 +89,7 @@ export type Database = {
           created_at?: string;
         }
       >;
+
       comments: Table<
         {
           id: string;
@@ -115,6 +128,7 @@ export type Database = {
           }
         ]
       >;
+
       likes: Table<
         {
           author_id: string;
@@ -143,7 +157,8 @@ export type Database = {
             referencedColumns: ["id"];
           }
         ]
-            >;
+      >;
+
       saved_posts: Table<
         {
           created_at: string;
@@ -170,6 +185,64 @@ export type Database = {
           }
         ]
       >;
+
+      post_polls: Table<
+        {
+          created_at: string;
+          options: string[];
+          post_id: string;
+        },
+        {
+          created_at?: string;
+          options: string[];
+          post_id: string;
+        },
+        {
+          created_at?: string;
+          options?: string[];
+          post_id?: string;
+        },
+        [
+          {
+            foreignKeyName: "post_polls_post_id_fkey";
+            columns: ["post_id"];
+            isOneToOne: true;
+            referencedRelation: "posts";
+            referencedColumns: ["id"];
+          }
+        ]
+      >;
+
+      post_poll_votes: Table<
+        {
+          created_at: string;
+          option_index: number;
+          poll_id: string;
+          user_id: string;
+        },
+        {
+          created_at?: string;
+          option_index: number;
+          poll_id: string;
+          user_id?: string;
+        },
+        {
+          created_at?: string;
+          option_index?: number;
+          poll_id?: string;
+          user_id?: string;
+        },
+        [
+          {
+            foreignKeyName: "post_poll_votes_poll_id_fkey";
+            columns: ["poll_id"];
+            isOneToOne: false;
+            referencedRelation: "post_polls";
+            referencedColumns: ["post_id"];
+          }
+        ]
+      >;
+
       reports: Table<
         {
           comment_id: string | null;
@@ -218,6 +291,7 @@ export type Database = {
           }
         ]
       >;
+
       private_profiles: Table<
         {
           age: number | null;
@@ -248,11 +322,25 @@ export type Database = {
         }
       >;
     };
+
     Views: Record<never, never>;
+
     Functions: {
-      alias_has_active_invite: { Args: Record<PropertyKey, never>; Returns: boolean };
-      alias_is_moderator: { Args: Record<PropertyKey, never>; Returns: boolean };
-      alias_user_is_suspended: { Args: Record<PropertyKey, never>; Returns: boolean };
+      alias_has_active_invite: {
+        Args: Record<PropertyKey, never>;
+        Returns: boolean;
+      };
+
+      alias_is_moderator: {
+        Args: Record<PropertyKey, never>;
+        Returns: boolean;
+      };
+
+      alias_user_is_suspended: {
+        Args: Record<PropertyKey, never>;
+        Returns: boolean;
+      };
+
       complete_alias_onboarding: {
         Args: {
           p_invite_code: string;
@@ -263,16 +351,39 @@ export type Database = {
         };
         Returns: boolean;
       };
-      create_alias_invite: {
-        Args: { p_max_uses?: number; p_expires_in_days?: number };
+
+      create_alias_poll_post: {
+        Args: {
+          p_category: string;
+          p_content: string;
+          p_options: string[];
+        };
         Returns: string;
       };
-      get_post_stats: {
-        Args: { p_post_ids: string[] };
-        Returns: { post_id: string; like_count: number; comment_count: number }[];
+
+      create_alias_invite: {
+        Args: {
+          p_max_uses?: number;
+          p_expires_in_days?: number;
+        };
+        Returns: string;
       };
+
+      get_post_stats: {
+        Args: {
+          p_post_ids: string[];
+        };
+        Returns: {
+          post_id: string;
+          like_count: number;
+          comment_count: number;
+        }[];
+      };
+
       get_post_reaction_stats: {
-        Args: { p_post_ids: string[] };
+        Args: {
+          p_post_ids: string[];
+        };
         Returns: {
           post_id: string;
           like_count: number;
@@ -280,21 +391,78 @@ export type Database = {
           comment_count: number;
         }[];
       };
+
+      get_post_poll_results: {
+        Args: {
+          p_post_ids: string[];
+        };
+        Returns: {
+          post_id: string;
+          option_index: number;
+          option_text: string;
+          vote_count: number;
+          my_vote: boolean;
+        }[];
+      };
+
       toggle_alias_post_reaction: {
-        Args: { p_post_id: string; p_reaction: PostReaction };
+        Args: {
+          p_post_id: string;
+          p_reaction: PostReaction;
+        };
         Returns: PostReaction | null;
       };
-      moderate_post: { Args: { p_post_id: string; p_action: string }; Returns: boolean };
-      moderate_comment: { Args: { p_comment_id: string; p_action: string }; Returns: boolean };
-      moderate_reported_author: { Args: { p_report_id: string; p_days: number }; Returns: boolean };
-      alias_admin_get_dashboard: { Args: Record<PropertyKey, never>; Returns: Json };
-      alias_admin_manage_account: { Args: { p_user_id: string; p_action: string; p_days?: number; p_reason?: string | null }; Returns: boolean };
+
+      moderate_post: {
+        Args: {
+          p_post_id: string;
+          p_action: string;
+        };
+        Returns: boolean;
+      };
+
+      moderate_comment: {
+        Args: {
+          p_comment_id: string;
+          p_action: string;
+        };
+        Returns: boolean;
+      };
+
+      moderate_reported_author: {
+        Args: {
+          p_report_id: string;
+          p_days: number;
+        };
+        Returns: boolean;
+      };
+
+      alias_admin_get_dashboard: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json;
+      };
+
+      alias_admin_manage_account: {
+        Args: {
+          p_user_id: string;
+          p_action: string;
+          p_days?: number;
+          p_reason?: string | null;
+        };
+        Returns: boolean;
+      };
+
       update_alias_report_status: {
-        Args: { p_report_id: string; p_status: string };
+        Args: {
+          p_report_id: string;
+          p_status: string;
+        };
         Returns: boolean;
       };
     };
+
     Enums: Record<never, never>;
+
     CompositeTypes: Record<never, never>;
   };
 };

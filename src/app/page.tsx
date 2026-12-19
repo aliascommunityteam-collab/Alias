@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import PostCard from "@/components/PostCard";
+import PostCard, { type PollData, type PollOptionResult } from "@/components/PostCard";
 import type { PostCategory, PostReaction } from "@/lib/supabase/database.types";
 import { fetchGiphyByIds, type GiphyMedia } from "@/lib/giphy";
 
@@ -33,7 +33,8 @@ export default function Home() {
   >({});
 
   const [savedPostIds, setSavedPostIds] = useState<Record<string, boolean>>({});
-  const [gifMedia, setGifMedia] = useState<Record<string, GiphyMedia>>({});
+  const [gifMedia, setGifMedia] = useState<Record<string, GiphyMedia>>({});  const [pollsByPostId, setPollsByPostId] = useState<Record<string, PollData>>({});
+
 
   useEffect(() => {
     let active = true;
@@ -74,14 +75,23 @@ export default function Home() {
           setReactionsByPostId({});
           setSavedPostIds({});
           setGifMedia({});
+          setPollsByPostId({});
           return;
         }
 
-        const [{ data: stats }, { data: authData }] = await Promise.all([
+        const [
+          { data: stats },
+          { data: authData },
+          { data: pollRows, error: pollsError },
+        ] = await Promise.all([
           supabase.rpc("get_post_reaction_stats", {
             p_post_ids: postIds,
           }),
           supabase.auth.getUser(),
+          supabase
+            .from("post_polls")
+            .select("post_id, options")
+            .in("post_id", postIds),
         ]);
 
         if (!active) return;
@@ -100,6 +110,36 @@ export default function Home() {
         }
 
         setPostStats(nextStats);
+        const pollPostIds = (pollRows ?? []).map((item) => item.post_id);
+        let pollResults: PollOptionResult[] = [];
+
+        if (pollsError) {
+          console.warn("Could not load poll options:", pollsError.message);
+        } else if (pollPostIds.length > 0) {
+          const { data: results, error: resultsError } = await supabase.rpc(
+            "get_post_poll_results",
+            { p_post_ids: pollPostIds }
+          );
+
+          if (!active) return;
+
+          if (resultsError) {
+            console.warn("Could not load poll results:", resultsError.message);
+          } else {
+            pollResults = results ?? [];
+          }
+        }
+
+        const nextPolls: Record<string, PollData> = {};
+        for (const item of pollRows ?? []) {
+          nextPolls[item.post_id] = {
+            options: item.options,
+            results: pollResults.filter(
+              (result) => result.post_id === item.post_id
+            ),
+          };
+        }
+        setPollsByPostId(nextPolls);
 
         if (authData.user) {
           const [{ data: ownReactions }, { data: ownSavedPosts }] =
@@ -371,6 +411,7 @@ export default function Home() {
                     initialReaction={reactionsByPostId[post.id] ?? null}
                     initialSaved={savedPostIds[post.id] ?? false}
                     gif={post.gif_id ? gifMedia[post.gif_id] ?? null : null}
+                    poll={pollsByPostId[post.id] ?? null}
                   />
                 ))}
             </div>
