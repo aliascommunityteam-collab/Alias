@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import NotificationLink from "@/components/NotificationLink";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import PostCard, { type PollData, type PollOptionResult } from "@/components/PostCard";
@@ -302,14 +303,16 @@ export default function SavedPage() {
           </Link>
 
           <nav className="flex items-center gap-4 text-xs font-semibold text-blue-100 sm:gap-6 sm:text-sm">
-            <Link href="/" className="transition hover:text-white">
-              Home
-            </Link>
+  <Link href="/" className="transition hover:text-white">
+    Home
+  </Link>
 
-            <Link href="/rules" className="transition hover:text-white">
-              Rules
-            </Link>
-          </nav>
+  <Link href="/rules" className="transition hover:text-white">
+    Rules
+  </Link>
+
+  <NotificationLink />
+</nav>
         </div>
       </header>
 

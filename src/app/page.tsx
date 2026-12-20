@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import NotificationLink from "@/components/NotificationLink";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import PostCard, { type PollData, type PollOptionResult } from "@/components/PostCard";
@@ -279,6 +280,8 @@ export default function Home() {
     <span className="sm:hidden">Rules</span>
     <span className="hidden sm:inline">Community rules</span>
   </Link>
+
+  <NotificationLink />
 </nav>
 
           <button

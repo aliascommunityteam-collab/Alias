@@ -15,6 +15,18 @@ export type PostCategory =
 
 export type PostStatus = "published" | "hidden" | "removed";
 export type PostReaction = "like" | "dislike";
+export type NotificationType =
+  | "post_like"
+  | "post_comment"
+  | "post_hidden"
+  | "post_removed"
+  | "post_restored"
+  | "comment_hidden"
+  | "comment_removed"
+  | "comment_restored"
+  | "account_suspended"
+  | "account_banned"
+  | "account_restored";
 export type ProfileGender = "girl" | "boy";
 
 export type ReportReason =
@@ -243,6 +255,31 @@ export type Database = {
         ]
       >;
 
+      notifications: Table<
+        {
+          id: string;
+          recipient_id: string;
+          type: NotificationType;
+          title: string;
+          body: string;
+          post_id: string | null;
+          created_at: string;
+          read_at: string | null;
+        },
+        {
+          id?: string;
+          recipient_id: string;
+          type: NotificationType;
+          title: string;
+          body: string;
+          post_id?: string | null;
+          created_at?: string;
+          read_at?: string | null;
+        },
+        {
+          read_at?: string | null;
+        }
+      >;
       reports: Table<
         {
           comment_id: string | null;

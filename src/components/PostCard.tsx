@@ -444,7 +444,7 @@ export default function PostCard({
   const displayName = post.author_nickname?.trim() || "Anonymous student";
 
   return (
-    <article className="min-w-0 rounded-2xl border border-[#DCE5F0] bg-white p-4 shadow-sm transition hover:shadow-md sm:p-6">
+    <article id={`post-${post.id}`} className="min-w-0 scroll-mt-24 rounded-2xl border border-[#DCE5F0] bg-white p-4 shadow-sm transition hover:shadow-md sm:p-6">
       <div className="mb-4 flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E7EEF9] text-sm font-extrabold text-[#3B5998]">
