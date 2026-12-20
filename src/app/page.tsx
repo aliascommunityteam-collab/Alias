@@ -17,6 +17,16 @@ type Post = {
   gif_id: string | null;
 };
 
+type FeedCategory = "All" | PostCategory;
+
+const FEED_CATEGORIES: FeedCategory[] = [
+  "All",
+  "Confession",
+  "Story",
+  "School life",
+  "Question",
+];
+
 export default function Home() {
   const router = useRouter();
 
@@ -33,7 +43,10 @@ export default function Home() {
   >({});
 
   const [savedPostIds, setSavedPostIds] = useState<Record<string, boolean>>({});
-  const [gifMedia, setGifMedia] = useState<Record<string, GiphyMedia>>({});  const [pollsByPostId, setPollsByPostId] = useState<Record<string, PollData>>({});
+  const [gifMedia, setGifMedia] = useState<Record<string, GiphyMedia>>({});
+  const [pollsByPostId, setPollsByPostId] = useState<Record<string, PollData>>({});
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState<FeedCategory>("All");
 
 
   useEffect(() => {
@@ -220,6 +233,25 @@ export default function Home() {
     router.push("/auth?next=%2Fwrite");
   }
 
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const filteredPosts = posts.filter((post) => {
+    const matchesCategory =
+      selectedCategory === "All" || post.category === selectedCategory;
+
+    if (!matchesCategory) return false;
+    if (!normalizedSearch) return true;
+
+    const searchableText = [
+      post.content,
+      post.author_nickname ?? "",
+      post.category,
+    ]
+      .join(" ")
+      .toLowerCase();
+
+    return searchableText.includes(normalizedSearch);
+  });
+
   return (
     <main className="min-h-[100svh] bg-[#F3F6FA] text-[#24344D]">
       <header className="sticky top-0 z-30 bg-[#3B5998] pt-[env(safe-area-inset-top)] text-white shadow-sm">
@@ -356,6 +388,60 @@ export default function Home() {
               </span>
             </div>
 
+            <div className="mb-4 space-y-3">
+              <label htmlFor="feed-search" className="sr-only">
+                Search community posts
+              </label>
+              <div className="relative">
+                <input
+                  id="feed-search"
+                  type="search"
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  placeholder="Search posts, topics or nicknames..."
+                  className="min-h-12 w-full rounded-xl border border-[#DCE5F0] bg-white px-4 py-3 pr-20 text-base text-[#34445D] outline-none transition placeholder:text-[#A0ACBC] focus:border-[#3B5998] sm:text-sm"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md px-2 py-1 text-xs font-bold text-[#3B5998] hover:bg-[#EDF2FA]"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+
+              <div
+                className="flex gap-2 overflow-x-auto pb-1"
+                aria-label="Filter posts by category"
+              >
+                {FEED_CATEGORIES.map((category) => {
+                  const selected = selectedCategory === category;
+
+                  return (
+                    <button
+                      key={category}
+                      type="button"
+                      onClick={() => setSelectedCategory(category)}
+                      aria-pressed={selected}
+                      className={`min-h-10 shrink-0 rounded-full border px-4 py-2 text-xs font-bold transition ${
+                        selected
+                          ? "border-[#3B5998] bg-[#3B5998] text-white"
+                          : "border-[#DCE5F0] bg-white text-[#718097] hover:border-[#AFC1DC] hover:text-[#3B5998]"
+                      }`}
+                    >
+                      {category}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <p className="text-xs text-[#8795A8]" aria-live="polite">
+                Showing {filteredPosts.length} of {posts.length} recent posts
+              </p>
+            </div>
+
             <div className="space-y-4">
               {loading && (
                 <div className="rounded-xl border border-[#DCE5F0] bg-white p-6 text-center text-sm text-[#8492A5] sm:p-10">
@@ -401,7 +487,29 @@ export default function Home() {
 
               {!loading &&
                 !feedError &&
-                posts.map((post) => (
+                posts.length > 0 &&
+                filteredPosts.length === 0 && (
+                  <div className="rounded-xl border border-dashed border-[#C9D6E8] bg-white p-8 text-center">
+                    <p className="font-bold text-[#34445D]">No matching posts.</p>
+                    <p className="mt-2 text-sm text-[#8492A5]">
+                      Try another keyword or choose a different category.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery("");
+                        setSelectedCategory("All");
+                      }}
+                      className="mt-4 min-h-10 rounded-lg px-4 text-xs font-bold text-[#3B5998] hover:bg-[#EDF2FA]"
+                    >
+                      Clear search and filters
+                    </button>
+                  </div>
+                )}
+
+              {!loading &&
+                !feedError &&
+                filteredPosts.map((post) => (
                   <PostCard
                     key={post.id}
                     post={post}
