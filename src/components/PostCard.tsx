@@ -7,13 +7,16 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import type { PostReaction, ReportReason } from "@/lib/supabase/database.types";
 import type { GiphyMedia } from "@/lib/giphy";
+import { fetchAvatarUrls } from "@/lib/avatars";
 
 type Post = {
   id: string;
+  author_id: string;
   category: string;
   content: string;
   created_at: string;
   author_nickname: string | null;
+  author_avatar_url: string | null;
   gif_id: string | null;
 };
 export type PollOptionResult = {
@@ -33,9 +36,11 @@ export type PollData = {
 type Comment = {
   id: string;
   post_id: string;
+  author_id: string;
   content: string;
   created_at: string;
   author_nickname: string | null;
+  author_avatar_url: string | null;
 };
 
 type ReportTarget = { type: "post" | "comment"; id: string } | null;
@@ -339,7 +344,7 @@ export default function PostCard({
 
       const { data, error: loadError } = await supabase
         .from("comments")
-        .select("id, post_id, content, created_at, author_nickname")
+        .select("id, post_id, author_id, content, created_at, author_nickname")
         .eq("post_id", post.id)
         .eq("status", "published")
         .order("created_at", { ascending: true })
@@ -347,7 +352,17 @@ export default function PostCard({
 
       if (loadError) throw loadError;
 
-      setComments(data ?? []);
+      const loadedComments = data ?? [];
+      const avatarUrls = await fetchAvatarUrls(
+        supabase,
+        [...new Set(loadedComments.map((comment) => comment.author_id))]
+      );
+      setComments(
+        loadedComments.map((comment) => ({
+          ...comment,
+          author_avatar_url: avatarUrls[comment.author_id] ?? null,
+        }))
+      );
     } catch {
       setError("Comments couldn't be loaded. Please try again.");
     } finally {
@@ -447,9 +462,18 @@ export default function PostCard({
     <article id={`post-${post.id}`} className="min-w-0 scroll-mt-24 rounded-2xl border border-[#DCE5F0] bg-white p-4 shadow-sm transition hover:shadow-md sm:p-6">
       <div className="mb-4 flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E7EEF9] text-sm font-extrabold text-[#3B5998]">
-            {displayName.charAt(0).toUpperCase() || "A"}
-          </div>
+          {post.author_avatar_url ? (
+            <img
+              src={post.author_avatar_url}
+              alt=""
+              aria-hidden="true"
+              className="h-10 w-10 shrink-0 rounded-full border border-[#DCE5F0] object-cover"
+            />
+          ) : (
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E7EEF9] text-sm font-extrabold text-[#3B5998]">
+              {displayName.charAt(0).toUpperCase() || "A"}
+            </div>
+          )}
 
           <div className="min-w-0">
             <p className="truncate text-sm font-bold text-[#34445D]">
@@ -664,13 +688,27 @@ export default function PostCard({
               {comments.map((comment) => (
                 <div key={comment.id} className="rounded-lg bg-[#F7F9FC] p-3">
                   <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#34445D]">
-                        {comment.author_nickname?.trim() || "Anonymous student"}
-                      </p>
-                      <p className="mt-0.5 text-[10px] text-[#9AA6B6]">
-                        {formatTime(comment.created_at)}
-                      </p>
+                    <div className="flex min-w-0 items-start gap-2">
+                      {comment.author_avatar_url ? (
+                        <img
+                          src={comment.author_avatar_url}
+                          alt=""
+                          aria-hidden="true"
+                          className="h-7 w-7 shrink-0 rounded-full border border-[#DCE5F0] object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#E7EEF9] text-[10px] font-extrabold text-[#3B5998]">
+                          {(comment.author_nickname?.trim() || "A").charAt(0).toUpperCase()}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#34445D]">
+                          {comment.author_nickname?.trim() || "Anonymous student"}
+                        </p>
+                        <p className="mt-0.5 text-[10px] text-[#9AA6B6]">
+                          {formatTime(comment.created_at)}
+                        </p>
+                      </div>
                     </div>
 
                     <button

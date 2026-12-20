@@ -329,6 +329,24 @@ export type Database = {
         ]
       >;
 
+      profile_avatars: Table<
+        {
+          user_id: string;
+          avatar_path: string;
+          updated_at: string;
+        },
+        {
+          user_id: string;
+          avatar_path: string;
+          updated_at?: string;
+        },
+        {
+          user_id?: string;
+          avatar_path?: string;
+          updated_at?: string;
+        }
+      >;
+
       private_profiles: Table<
         {
           age: number | null;

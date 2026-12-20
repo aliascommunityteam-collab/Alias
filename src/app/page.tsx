@@ -8,13 +8,16 @@ import { createClient } from "@/lib/supabase/client";
 import PostCard, { type PollData, type PollOptionResult } from "@/components/PostCard";
 import type { PostCategory, PostReaction } from "@/lib/supabase/database.types";
 import { fetchGiphyByIds, type GiphyMedia } from "@/lib/giphy";
+import { fetchAvatarUrls } from "@/lib/avatars";
 
 type Post = {
   id: string;
+  author_id: string;
   category: PostCategory;
   content: string;
   created_at: string;
   author_nickname: string | null;
+  author_avatar_url: string | null;
   gif_id: string | null;
 };
 
@@ -59,7 +62,7 @@ export default function Home() {
 
         const { data, error } = await supabase
           .from("posts")
-          .select("id, category, content, created_at, author_nickname, gif_id")
+          .select("id, author_id, category, content, created_at, author_nickname, gif_id")
           .eq("status", "published")
           .order("created_at", { ascending: false })
           .order("id", { ascending: false })
@@ -75,9 +78,20 @@ export default function Home() {
 
         setFeedError("");
 
-        const loadedPosts = (data ?? []).map((post) => ({
+        const postsWithoutAvatars = (data ?? []).map((post) => ({
           ...post,
+          author_avatar_url: null as string | null,
           category: post.category as PostCategory,
+        }));
+        const avatarUrls = await fetchAvatarUrls(
+          supabase,
+          [...new Set(postsWithoutAvatars.map((post) => post.author_id))]
+        );
+        if (!active) return;
+
+        const loadedPosts = postsWithoutAvatars.map((post) => ({
+          ...post,
+          author_avatar_url: avatarUrls[post.author_id] ?? null,
         }));
 
         setPosts(loadedPosts);
@@ -281,6 +295,7 @@ export default function Home() {
     <span className="hidden sm:inline">Community rules</span>
   </Link>
 
+  <Link href="/profile" className="transition hover:text-white">Profile</Link>
   <NotificationLink />
 </nav>
 

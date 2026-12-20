@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import NotificationLink from "@/components/NotificationLink";
+import { fetchAvatarUrls } from "@/lib/avatars";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import PostCard, { type PollData, type PollOptionResult } from "@/components/PostCard";
@@ -15,10 +16,12 @@ import { fetchGiphyByIds, type GiphyMedia } from "@/lib/giphy";
 
 type Post = {
   id: string;
+  author_id: string;
   category: PostCategory;
   content: string;
   created_at: string;
   author_nickname: string | null;
+  author_avatar_url: string | null;
   gif_id: string | null;
 };
 
@@ -116,7 +119,7 @@ export default function SavedPage() {
         // Only display posts that are still published.
         const { data: postsData, error: postsError } = await supabase
           .from("posts")
-          .select("id, category, content, created_at, author_nickname, gif_id")
+          .select("id, author_id, category, content, created_at, author_nickname, gif_id")
           .in("id", postIds)
           .eq("status", "published");
 
@@ -130,14 +133,25 @@ export default function SavedPage() {
             post.id,
             {
               ...post,
+              author_avatar_url: null as string | null,
               category: post.category as PostCategory,
             },
           ])
         );
 
-        const orderedPosts = postIds
+        const orderedPostsWithoutAvatars = postIds
           .map((id) => postsById.get(id))
           .filter((post): post is Post => post !== undefined);
+        const avatarUrls = await fetchAvatarUrls(
+          supabase,
+          [...new Set(orderedPostsWithoutAvatars.map((post) => post.author_id))]
+        );
+        if (!active) return;
+
+        const orderedPosts = orderedPostsWithoutAvatars.map((post) => ({
+          ...post,
+          author_avatar_url: avatarUrls[post.author_id] ?? null,
+        }));
 
         setPosts(orderedPosts);
 
@@ -311,6 +325,7 @@ export default function SavedPage() {
     Rules
   </Link>
 
+  <Link href="/profile" className="transition hover:text-white">Profile</Link>
   <NotificationLink />
 </nav>
         </div>

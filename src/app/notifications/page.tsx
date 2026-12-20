@@ -183,6 +183,7 @@ export default function NotificationsPage() {
           <nav className="flex items-center gap-4 text-xs font-semibold text-blue-100 sm:gap-6 sm:text-sm">
             <Link href="/" className="transition hover:text-white">Home</Link>
             <Link href="/saved" className="transition hover:text-white">Saved</Link>
+            <Link href="/profile" className="transition hover:text-white">Profile</Link>
             <Link href="/rules" className="transition hover:text-white">Rules</Link>
           </nav>
         </div>
